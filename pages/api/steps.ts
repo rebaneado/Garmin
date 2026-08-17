@@ -1,4 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
+import { parse } from 'cookie';
+import { verifySession } from '@/lib/auth';
 import { fetchGarminSteps, calculateMonthlyStats, getDateRange } from '@/lib/garminApi';
 
 interface StepsResponse {
@@ -11,23 +13,34 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse<StepsResponse>
 ) {
-  if (req.method !== 'POST') {
+  if (req.method !== 'GET') {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
 
   try {
-    const { garminCookie, daysBack = 30 } = req.body;
+    const cookies = parse(req.headers.cookie || '');
+    const sessionToken = cookies.garmin_session;
 
-    if (!garminCookie) {
-      return res.status(400).json({
+    if (!sessionToken) {
+      return res.status(401).json({
         success: false,
-        error: 'Garmin session cookie is required'
+        error: 'Not authenticated'
       });
     }
 
+    const session = verifySession(sessionToken);
+    if (!session) {
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid or expired session'
+      });
+    }
+
+    const daysBack = req.query.daysBack ? parseInt(req.query.daysBack as string) : 30;
     const dateRange = getDateRange(daysBack);
+
     const stepsData = await fetchGarminSteps(
-      garminCookie,
+      session.accessToken,
       dateRange.start,
       dateRange.end
     );

@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-const GARMIN_BASE_URL = 'https://connect.garmin.com/platform/proxy/userprofile-service/userprofile/v2/information';
-const GARMIN_STEPS_URL = 'https://connect.garmin.com/platform/proxy/wellness-service/wellness/dailySummaryHeartRate';
+const GARMIN_API_BASE = 'https://apis.garmin.com';
+const GARMIN_STEPS_URL = `${GARMIN_API_BASE}/wellness-service/wellness/dailySummaryHeartRate`;
 
 interface StepsData {
   date: string;
@@ -16,7 +16,7 @@ interface MonthlyStats {
 }
 
 export async function fetchGarminSteps(
-  garminCookie: string,
+  accessToken: string,
   startDate: string,
   endDate: string
 ): Promise<StepsData[]> {
@@ -25,8 +25,8 @@ export async function fetchGarminSteps(
       `${GARMIN_STEPS_URL}?startDate=${startDate}&endDate=${endDate}`,
       {
         headers: {
-          'Cookie': garminCookie,
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+          'Authorization': `Bearer ${accessToken}`,
+          'User-Agent': 'GarminStepsApp/1.0',
         },
       }
     );
@@ -36,11 +36,14 @@ export async function fetchGarminSteps(
     }
 
     return response.data.map((item: any) => ({
-      date: item.calendarDate,
+      date: item.calendarDate || item.date,
       steps: item.steps || 0,
     }));
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error fetching Garmin steps:', error);
+    if (error.response?.status === 401) {
+      throw new Error('Your Garmin session has expired. Please log in again.');
+    }
     throw new Error('Failed to fetch steps data from Garmin');
   }
 }
